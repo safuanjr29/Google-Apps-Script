@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Tempahan Pro</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+<style>
+  .calendar-day:hover { transform: scale(1.05); transition: all 0.2s; }
+  .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 20px; height: 20px; animation: spin 2s linear infinite; }
+  @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+
+  <nav class="bg-white shadow-md p-4 sticky top-0 z-50">
+    <div class="max-w-4xl mx-auto flex justify-between items-center">
+      <div class="font-bold text-xl text-blue-800"><i class="fas fa-graduation-cap"></i> Kelas Cikgu</div>
+      <div>
+        <button onclick="showSection('user')" class="px-4 py-2 rounded hover:bg-blue-50 text-blue-600 font-semibold">Tempah Kelas</button>
+        <button onclick="checkAdmin()" class="px-4 py-2 rounded hover:bg-gray-100 text-gray-600 ml-2 text-sm"><i class="fas fa-lock"></i> Admin</button>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-4xl mx-auto p-4 mt-6">
+
+    <div id="section-user" class="block">
+      <div class="bg-white rounded-lg shadow p-6 mb-6">
+        <h2 class="text-2xl font-bold mb-4 border-b pb-2">Jadual Sesi Pembelajaran</h2>
+        
+        <div class="flex justify-between items-center mb-6 bg-gray-50 p-3 rounded">
+          <button onclick="changeMonth(-1)" class="p-2 bg-white shadow rounded-full hover:bg-gray-200"><i class="fas fa-chevron-left"></i></button>
+          <h3 id="currentMonthYear" class="text-xl font-bold text-blue-800">Memuatkan...</h3>
+          <button onclick="changeMonth(1)" class="p-2 bg-white shadow rounded-full hover:bg-gray-200"><i class="fas fa-chevron-right"></i></button>
+        </div>
+
+        <div class="grid grid-cols-7 gap-2 text-center mb-2 font-bold text-gray-500 text-sm uppercase">
+          <div>Ahad</div><div>Isnin</div><div>Selasa</div><div>Rabu</div><div>Khamis</div><div>Jumaat</div><div>Sabtu</div>
+        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 gap-2">
+          <div class="col-span-7 text-center py-10 text-gray-400"><div class="loader mx-auto mb-2"></div>Sedang menyegerakkan data...</div>
+        </div>
+
+        <div class="mt-6 flex gap-4 justify-center text-sm">
+          <span class="flex items-center"><div class="w-3 h-3 bg-green-500 rounded-full mr-2"></div> Tersedia</span>
+          <span class="flex items-center"><div class="w-3 h-3 bg-red-500 rounded-full mr-2"></div> Penuh/Tutup</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="section-admin" class="hidden">
+      <div id="admin-login" class="max-w-md mx-auto bg-white p-8 rounded-lg shadow text-center">
+        <h3 class="text-xl font-bold mb-4">Akses Pentadbir</h3>
+        <input type="text" id="u" placeholder="Username" class="w-full p-2 border rounded mb-3">
+        <input type="password" id="p" placeholder="Password" class="w-full p-2 border rounded mb-3">
+        <button onclick="doLogin()" class="w-full bg-gray-800 text-white p-2 rounded hover:bg-gray-900">Masuk</button>
+      </div>
+
+      <div id="admin-dashboard" class="hidden">
+        <div class="bg-white rounded-lg shadow p-6 mb-6">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="text-2xl font-bold">Tetapan Slot Masa</h2>
+            <button onclick="logout()" class="text-red-500 text-sm">Log Keluar</button>
+          </div>
+          
+          <div class="bg-blue-50 p-4 rounded mb-6 border border-blue-100">
+            <h4 class="font-bold mb-3 text-blue-800">Tambah Slot Baru</h4>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <input type="date" id="adminDate" class="p-2 border rounded">
+              <select id="adminTime" class="p-2 border rounded">
+                <option value="">Pilih Masa</option>
+                <option value="09:00 AM">09:00 AM - 10:00 AM</option>
+                <option value="11:00 AM">11:00 AM - 12:00 PM</option>
+                <option value="03:00 PM">03:00 PM - 04:00 PM</option>
+                <option value="08:00 PM">08:00 PM - 09:00 PM</option>
+                <option value="09:30 PM">09:30 PM - 10:30 PM</option>
+              </select>
+              <button onclick="addSlot()" id="btnAdd" class="bg-blue-600 text-white p-2 rounded hover:bg-blue-700">Tetapkan Slot</button>
+            </div>
+            <p id="adminMsg" class="text-sm mt-2 font-semibold"></p>
+          </div>
+
+          <h4 class="font-bold mb-2">Slot Semasa (Aktif)</h4>
+          <div id="slotList" class="space-y-2 max-h-64 overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div id="modalBooking" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md relative overflow-y-auto max-h-full">
+      <button onclick="closeModal()" class="absolute top-2 right-2 text-gray-400 hover:text-gray-800"><i class="fas fa-times text-xl"></i></button>
+      
+      <h3 class="text-xl font-bold mb-4 text-blue-900">Lengkapkan Tempahan</h3>
+      
+      <div id="modalDetails" class="mb-4 text-gray-700 bg-blue-50 p-3 rounded border border-blue-100"></div>
+      
+      <form id="bookingForm" onsubmit="submitBooking(event)">
+        <input type="hidden" id="bookDate">
+        <input type="hidden" id="bookTime"> 
+        
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-gray-600 uppercase">Nama Penuh</label>
+            <input type="text" id="bName" required class="w-full p-2 border rounded focus:ring focus:ring-blue-200">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-600 uppercase">Emel</label>
+            <input type="email" id="bEmail" required class="w-full p-2 border rounded focus:ring focus:ring-blue-200">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-600 uppercase">No. WhatsApp</label>
+            <input type="text" id="bPhone" required placeholder="601xxxxxxx" class="w-full p-2 border rounded focus:ring focus:ring-blue-200">
+          </div>
+          
+          <div>
+            <label class="block text-xs font-bold text-gray-600 uppercase mb-1">Pilihan Pakej</label>
+            <select id="bPakej" onchange="updatePreview()" class="w-full p-2 border-2 border-blue-300 rounded font-semibold text-blue-900 bg-white">
+              <option value="">Sedang memuatkan data...</option>
+            </select>
+          </div>
+
+          <div id="pakejPreview" class="hidden border rounded p-1 bg-gray-50">
+            <p class="text-xs text-center text-gray-500 mb-1">Info Pakej:</p>
+            <img id="pakejImg" src="" onerror="this.style.display='none'" class="w-full h-40 object-cover rounded shadow-sm">
+          </div>
+        </div>
+
+        <div class="mt-6 flex justify-end gap-2">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded font-medium">Batal</button>
+          <button type="submit" id="btnPay" class="px-6 py-2 bg-green-600 text-white rounded hover:bg-green-700 shadow font-bold flex items-center">
+            <i class="fas fa-lock mr-2"></i> Bayar Sekarang
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script>
+// --- KONFIGURASI PENTING ---
+const API_URL = "GANTI_URL_WEB_APP_ANDA_DISINI";
+
+// --- GLOBAL VARIABLES ---
+let currentDate = new Date();
+let allSlots = [];
+let configData = {}; // Menyimpan data Config dari Sheet
+
+// --- INIT ---
+document.addEventListener('DOMContentLoaded', () => {
+  renderCalendar(); // Render kalendar kosong dahulu
+  fetchData();      // Tarik data dari Backend
+});
+
+// 1. DATA FETCHING (Menggabungkan Slot & Config)
+function fetchData() {
+  // Ambil Config (Harga & Gambar)
+  fetch(API_URL + "?action=getConfig")
+    .then(res => res.json())
+    .then(data => {
+      configData = data;
+      populatePakejDropdown();
+    })
+    .catch(err => console.error("Config Error:", err));
+
+  // Ambil Slot (Jadual)
+  fetch(API_URL + "?action=getSlots")
+    .then(res => res.json())
+    .then(data => {
+      allSlots = data;
+      renderCalendar(); // Render semula bila data masuk
+      renderAdminList();
+    })
+    .catch(err => {
+      document.getElementById('calendarGrid').innerHTML = `<div class="col-span-7 text-red-500 text-center py-4">Gagal menyambung ke server.</div>`;
+    });
+}
+
+// 2. LOGIK KALENDAR (YANG HILANG SEBELUM INI)
+function renderCalendar() {
+  const grid = document.getElementById('calendarGrid');
+  const monthYear = document.getElementById('currentMonthYear');
+  grid.innerHTML = "";
+  
+  const y = currentDate.getFullYear();
+  const m = currentDate.getMonth();
+  
+  monthYear.innerText = new Date(y, m).toLocaleDateString('ms-MY', { month: 'long', year: 'numeric' });
+  
+  const firstDay = new Date(y, m, 1).getDay();
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+
+  // Padding hari kosong
+  for (let i = 0; i < firstDay; i++) {
+    grid.innerHTML += `<div class="h-16"></div>`;
+  }
+
+  // Loop Hari
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    
+    // Filter slot hari ini
+    const daysSlots = allSlots.filter(s => s.date === dateStr);
+    
+    let statusClass = "bg-gray-100 text-gray-400";
+    let clickEvent = "";
+    let content = `<span class="text-lg">${d}</span>`;
+
+    // Logik Warna
+    if (daysSlots.length > 0) {
+      const hasAvailable = daysSlots.some(s => s.status === 'AVAILABLE');
+      if (hasAvailable) {
+        statusClass = "bg-green-100 text-green-700 border border-green-300 hover:bg-green-200 cursor-pointer calendar-day font-bold shadow-sm";
+        clickEvent = `onclick="openDayModal('${dateStr}')"`;
+        content += `<div class="text-xs mt-1 bg-white bg-opacity-50 rounded px-1">${daysSlots.filter(s=>s.status==='AVAILABLE').length} Slot</div>`;
+      } else {
+        statusClass = "bg-red-100 text-red-500 border border-red-200 cursor-not-allowed opacity-75";
+        content += `<div class="text-xs mt-1">Penuh</div>`;
+      }
+    }
+
+    grid.innerHTML += `
+      <div class="p-1 h-20 rounded-lg flex flex-col items-center justify-center transition-colors ${statusClass}" ${clickEvent}>
+        ${content}
+      </div>
+    `;
+  }
+}
+
+// 3. LOGIK GAMBAR & DROPDOWN (DINAMIK)
+function populatePakejDropdown() {
+  const select = document.getElementById('bPakej');
+  select.innerHTML = ''; 
+  
+  // Pakej Session
+  if (configData.session) {
+    let opt1 = document.createElement('option');
+    opt1.value = 'SESSION';
+    opt1.text = `${configData.session.name} (RM${configData.session.price})`;
+    select.appendChild(opt1);
+  }
+  
+  // Pakej Promo
+  if (configData.promo) {
+    let opt2 = document.createElement('option');
+    opt2.value = 'PROMO';
+    opt2.text = `${configData.promo.name} (RM${configData.promo.price})`;
+    select.appendChild(opt2);
+  }
+  
+  updatePreview(); // Trigger preview pertama kali
+}
+
+function updatePreview() {
+  const type = document.getElementById('bPakej').value;
+  const imgDiv = document.getElementById('pakejPreview');
+  const imgTag = document.getElementById('pakejImg');
+  
+  let imgUrl = "";
+  if (type === 'SESSION' && configData.session && configData.session.img) imgUrl = configData.session.img;
+  if (type === 'PROMO' && configData.promo && configData.promo.img) imgUrl = configData.promo.img;
+  
+  if (imgUrl && imgUrl.trim() !== "") {
+    imgTag.style.display = 'block'; // Reset display
+    imgTag.src = imgUrl;
+    imgDiv.classList.remove('hidden');
+  } else {
+    imgDiv.classList.add('hidden'); // Sembunyi jika tiada URL
+  }
+}
+
+// 4. LOGIK TEMPAHAN
+function openDayModal(dateStr) {
+  const slots = allSlots.filter(s => s.date === dateStr && s.status === 'AVAILABLE');
+  if (slots.length === 0) return;
+
+  const timeOptions = slots.map(s => `<option value="${s.time}">${s.time}</option>`).join('');
+  
+  const detailsHTML = `
+    <div class="text-sm text-gray-500">Tarikh Pilihan</div>
+    <div class="text-lg font-bold text-blue-800 mb-2">${dateStr}</div>
+    <div class="text-sm text-gray-500">Masa Sesi:</div>
+    <select id="selectedTime" class="w-full border p-2 rounded mt-1 bg-white font-semibold shadow-sm">${timeOptions}</select>
+  `;
+  
+  document.getElementById('modalDetails').innerHTML = detailsHTML;
+  document.getElementById('bookDate').value = dateStr;
+  document.getElementById('modalBooking').classList.remove('hidden');
+  document.getElementById('modalBooking').classList.add('flex');
+  
+  // Refresh Image Preview bila modal buka
+  if(Object.keys(configData).length > 0) updatePreview();
+}
+
+function closeModal() {
+  document.getElementById('modalBooking').classList.add('hidden');
+  document.getElementById('modalBooking').classList.remove('flex');
+}
+
+function submitBooking(e) {
+  e.preventDefault();
+  const btn = document.getElementById('btnPay');
+  const originalText = btn.innerHTML;
+  
+  btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Memproses...`;
+  btn.disabled = true;
+
+  // Dapatkan nilai masa dari dropdown dalam modal
+  const selectedTime = document.getElementById('selectedTime').value;
+
+  const payload = {
+    action: 'createBill',
+    nama: document.getElementById('bName').value,
+    emel: document.getElementById('bEmail').value,
+    whatsapp: document.getElementById('bPhone').value,
+    pakejType: document.getElementById('bPakej').value,
+    slotDate: document.getElementById('bookDate').value,
+    slotTime: selectedTime 
+  };
+
+  fetch(API_URL, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  })
+  .then(res => res.json())
+  .then(res => {
+    if (res.status === 'success') {
+      window.open(res.url, '_blank');
+      alert("Tab pembayaran telah dibuka. Sila lengkapkan pembayaran.");
+      closeModal();
+      fetchData(); // Refresh slot
+    } else {
+      alert("Ralat: " + res.message);
+    }
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+  })
+  .catch(err => {
+    console.error(err);
+    alert("Ralat sambungan.");
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+  });
+}
+
+// 5. HELPER & ADMIN
+function changeMonth(dir) {
+  currentDate.setMonth(currentDate.getMonth() + dir);
+  renderCalendar();
+}
+
+function checkAdmin() { showSection('admin'); }
+function logout() { showSection('user'); }
+
+function showSection(id) {
+  document.getElementById('section-user').classList.add('hidden');
+  document.getElementById('section-admin').classList.add('hidden');
+  document.getElementById('section-' + id).classList.remove('hidden');
+}
+
+function doLogin() {
+  const u = document.getElementById('u').value;
+  const p = document.getElementById('p').value;
+  if (u === 'admin' && p === 'admin230') {
+    document.getElementById('admin-login').classList.add('hidden');
+    document.getElementById('admin-dashboard').classList.remove('hidden');
+    renderAdminList();
+  } else {
+    alert("Kunci salah!");
+  }
+}
+
+function addSlot() {
+  const d = document.getElementById('adminDate').value;
+  const t = document.getElementById('adminTime').value;
+  const btn = document.getElementById('btnAdd');
+  
+  if (!d || !t) { alert("Pilih tarikh & masa"); return; }
+  
+  btn.innerText = "Menambah..."; btn.disabled = true;
+
+  fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'addSlot', date: d, time: t }) })
+  .then(res => res.json())
+  .then(res => {
+    if (res.status === 'success') {
+      alert("Berjaya!"); fetchData();
+    } else {
+      alert(res.message);
+    }
+    btn.innerText = "Tetapkan Slot"; btn.disabled = false;
+  });
+}
+
+function renderAdminList() {
+  const list = document.getElementById('slotList');
+  const sorted = allSlots.sort((a,b) => new Date(a.date) - new Date(b.date));
+  list.innerHTML = sorted.map(s => `
+    <div class="flex justify-between p-3 bg-gray-50 rounded border-l-4 ${s.status === 'AVAILABLE' ? 'border-green-500' : 'border-red-500'} mb-2">
+      <div><span class="font-bold">${s.date}</span> <span class="text-sm text-gray-600">${s.time}</span></div>
+      <div class="text-xs font-bold px-2 py-1 rounded h-fit ${s.status === 'AVAILABLE' ? 'bg-green-200 text-green-800' : 'bg-red-200 text-red-800'}">${s.status}</div>
+    </div>
+  `).join('');
+}
+</script>
+</body>
+</html>
