@@ -1,0 +1,205 @@
+/**
+ * BACKEND SISTEM TEMPAHAN (VERSI DINAMIK PAKEJ & IMEJ)
+ */
+
+const TOYYIB_SECRET = 'r1mcptgo-uj45-47y4-8b30-u8begjrlzen1';
+const TOYYIB_CAT    = '014mc4uo';
+const TIMEOUT_MINIT = 7; 
+
+function getSetting(key) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('Konfigurasi');
+  const data = sh.getDataRange().getValues();
+  for (let i = 0; i < data.length; i++) {
+    if (data[i][0] == key) return data[i][1];
+  }
+  return ""; // Return kosong jika tiada data
+}
+
+function formatTime(val) {
+  if (val instanceof Date) return Utilities.formatDate(val, "GMT+8", "hh:mm a");
+  return val;
+}
+
+function formatDate(val) {
+  if (val instanceof Date) return Utilities.formatDate(val, "GMT+8", "yyyy-MM-dd");
+  return val;
+}
+
+// --- API UTAMA (doGet) ---
+function doGet(e) {
+  const op = e.parameter.action;
+  
+  // 1. Action: Dapatkan Slot (Untuk Kalendar)
+  if (op == 'getSlots') {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Jadual_Slot');
+    const data = sheet.getDataRange().getValues();
+    const slots = [];
+    for (let i = 1; i < data.length; i++) {
+      if(data[i][0] !== "") {
+        slots.push({
+          id: data[i][0],
+          date: formatDate(data[i][1]),
+          time: formatTime(data[i][2]),
+          status: data[i][3]
+        });
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify(slots)).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // 2. Action: Dapatkan Konfigurasi (Untuk Dropdown & Harga)
+  // INI BAHAGIAN BARU YANG DITAMBAH
+  if (op == 'getConfig') {
+    const config = {
+      session: {
+        name: getSetting('NAME_SESSION'),
+        price: getSetting('PRICE_SESSION'),
+        img: getSetting('IMG_SESSION')
+      },
+      promo: {
+        name: getSetting('NAME_PROMO'),
+        price: getSetting('PRICE_PROMO'),
+        img: getSetting('IMG_PROMO')
+      }
+    };
+    return ContentService.createTextOutput(JSON.stringify(config)).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+// --- API UTAMA (doPost) ---
+function doPost(e) {
+  let data;
+  try {
+    data = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return handleToyyibCallback(e.parameter);
+  }
+
+  if (data.action == 'addSlot') return addSlot(data);
+  if (data.action == 'createBill') return createBooking(data);
+  
+  return ContentService.createTextOutput(JSON.stringify({result: 'error'}));
+}
+
+// --- LOGIK FUNGSI ---
+function addSlot(data) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Jadual_Slot');
+  const slots = sheet.getDataRange().getValues();
+  const isOverlap = slots.some(row => formatDate(row[1]) == data.date && formatTime(row[2]) == data.time);
+
+  if (isOverlap) return ContentService.createTextOutput(JSON.stringify({status: 'error', message: 'Slot wujud!'}));
+
+  const slotID = 'SLOT-' + new Date().getTime();
+  sheet.appendRow([slotID, data.date, "'" + data.time, 'AVAILABLE', '']); 
+  return ContentService.createTextOutput(JSON.stringify({status: 'success'}));
+}
+
+function createBooking(data) {
+  let pName, pDesc, pPrice;
+  // Ambil data fresh dari Sheet
+  if (data.pakejType === 'SESSION') {
+    pName = getSetting('NAME_SESSION'); pDesc = getSetting('DESC_SESSION'); pPrice = getSetting('PRICE_SESSION');
+  } else {
+    pName = getSetting('NAME_PROMO'); pDesc = getSetting('DESC_PROMO'); pPrice = getSetting('PRICE_PROMO');
+  }
+
+  const tempahanID = 'TID-' + new Date().getTime();
+  const payload = {
+    'userSecretKey': getSetting('TOYYIB_SECRET'),
+    'categoryCode': getSetting('TOYYIB_CAT'),
+    'billName': pName,
+    'billDescription': pDesc,
+    'billPriceSetting': 1,
+    'billPayorInfo': 1,
+    'billAmount': pPrice * 100, 
+    'billReturnUrl': 'https://sites.google.com/view/anda/terima-kasih', 
+    'billCallbackUrl': ScriptApp.getService().getUrl(), 
+    'billExternalReferenceNo': tempahanID,
+    'billTo': data.nama, 'billEmail': data.emel, 'billPhone': data.whatsapp
+  };
+
+  try {
+    const response = UrlFetchApp.fetch('https://toyyibpay.com/index.php/api/createBill', { 'method': 'post', 'payload': payload });
+    const result = JSON.parse(response.getContentText());
+    
+    if (result[0].BillCode) {
+      const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Transaksi_Tempahan');
+      sheet.appendRow([new Date(), tempahanID, data.nama, data.emel, data.whatsapp, pName, pPrice, result[0].BillCode, 'PENDING']);
+      updateSlotStatus(data.slotDate, data.slotTime, 'BOOKED', result[0].BillCode);
+      return ContentService.createTextOutput(JSON.stringify({status: 'success', url: 'https://toyyibpay.com/' + result[0].BillCode}));
+    } else {
+       return ContentService.createTextOutput(JSON.stringify({status: 'error', message: 'Ralat ToyyibPay'}));
+    }
+  } catch (e) {
+    return ContentService.createTextOutput(JSON.stringify({status: 'error', message: e.toString()}));
+  }
+}
+
+function updateSlotStatus(dateStr, timeStr, status, billCode = "") {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Jadual_Slot');
+  const data = sheet.getDataRange().getValues();
+  for(let i=1; i<data.length; i++){
+    if(formatDate(data[i][1]) == dateStr && formatTime(data[i][2]) == timeStr){
+      sheet.getRange(i+1, 4).setValue(status); 
+      sheet.getRange(i+1, 5).setValue(billCode); 
+      break;
+    }
+  }
+}
+
+function handleToyyibCallback(params) {
+  if (params.status_id == '1') {
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Transaksi_Tempahan');
+    const data = sheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][7] == params.billcode) { 
+        sheet.getRange(i + 1, 9).setValue('SUCCESS');
+        updateStudentData(data[i][2], data[i][3], data[i][4]); // Auto-CRM
+        break;
+      }
+    }
+  }
+  return ContentService.createTextOutput("OK");
+}
+
+function updateStudentData(nama, emel, phone) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('Data_Pelajar');
+  const data = sheet.getDataRange().getValues();
+  let found = false;
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][2] == emel) { 
+      sheet.getRange(i + 1, 5).setValue(data[i][4] + 1);
+      found = true; break;
+    }
+  }
+  if (!found) sheet.appendRow(['STU-' + new Date().getTime(), nama, emel, phone, 1]);
+}
+
+function autoReleaseSlots() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const transSheet = ss.getSheetByName('Transaksi_Tempahan');
+  const slotSheet = ss.getSheetByName('Jadual_Slot');
+  const transData = transSheet.getDataRange().getValues();
+  const now = new Date();
+  
+  for (let i = 1; i < transData.length; i++) {
+    const diffMinutes = (now - new Date(transData[i][0])) / 1000 / 60;
+    if (transData[i][8] === 'PENDING' && diffMinutes > TIMEOUT_MINIT) {
+      transSheet.getRange(i + 1, 9).setValue('EXPIRED');
+      releaseSlot(slotSheet, transData[i][7]);
+    }
+  }
+}
+
+function releaseSlot(sheet, billCode) {
+  const data = sheet.getDataRange().getValues();
+  for (let j = 1; j < data.length; j++) {
+    if (data[j][4] == billCode) { 
+      sheet.getRange(j + 1, 4).setValue('AVAILABLE'); 
+      sheet.getRange(j + 1, 5).setValue(''); 
+      break;
+    }
+  }
+}
